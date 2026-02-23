@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>
+    {% if github_user %}{{ github_user.name|default:github_user.login }} — GitHub Finder
+    {% else %}Not Found — GitHub Finder{% endif %}
+  </title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #060810;
+      --surface: #0d1117;
+      --surface2: #161b22;
+      --border: rgba(255,255,255,0.06);
+      --accent: #00d4ff;
+      --accent2: #7c3aed;
+      --text: #e6edf3;
+      --muted: #7d8590;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      min-height: 100vh;
+    }
+
+    .bg-effects { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+    .bg-orb { position: absolute; border-radius: 50%; filter: blur(100px); opacity: 0.1; }
+    .bg-orb-1 { width: 500px; height: 500px; background: var(--accent); top: -150px; right: -100px; }
+    .bg-orb-2 { width: 350px; height: 350px; background: var(--accent2); bottom: 0; left: -80px; }
+    .bg-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    .navbar {
+      position: relative; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 32px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(6,8,16,0.8);
+      backdrop-filter: blur(12px);
+    }
+
+    .back-btn {
+      display: flex; align-items: center; gap: 8px;
+      color: var(--muted); text-decoration: none;
+      font-size: 14px; font-weight: 500;
+      transition: color 0.2s;
+    }
+    .back-btn:hover { color: var(--accent); }
+
+    .nav-title { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--muted); }
+    .nav-title span { color: var(--accent); }
+
+    .main {
+      position: relative; z-index: 1;
+      max-width: 900px; margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    .error-state { text-align: center; padding: 80px 24px; }
+    .error-icon { font-size: 48px; margin-bottom: 16px; display: block; }
+    .error-msg { color: #f85149; font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+    .error-sub { color: var(--muted); font-size: 14px; margin-bottom: 24px; }
+    .back-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: var(--accent); text-decoration: none;
+      font-size: 14px; font-weight: 500;
+    }
+
+    .result { animation: fadeUp 0.5s ease both; }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .profile-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      margin-bottom: 20px;
+      position: relative;
+    }
+
+    .profile-banner::before {
+      content: ''; position: absolute;
+      top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+    }
+
+    .banner-top {
+      height: 100px;
+      background: linear-gradient(135deg, rgba(0,212,255,0.15), rgba(124,58,237,0.2));
+    }
+
+    .banner-top::after {
+      content: ''; display: block; height: 100%;
+      background: repeating-linear-gradient(
+        45deg, transparent, transparent 20px,
+        rgba(255,255,255,0.015) 20px, rgba(255,255,255,0.015) 21px
+      );
+    }
+
+    .banner-body { padding: 0 28px 28px; }
+
+    .avatar-wrap {
+      position: relative; display: inline-block;
+      margin-top: -44px; margin-bottom: 16px;
+    }
+
+    .avatar-wrap::before {
+      content: ''; position: absolute; inset: -3px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      z-index: 0;
+    }
+
+    .avatar {
+      width: 88px; height: 88px;
+      border-radius: 50%;
+      border: 4px solid var(--surface);
+      display: block; position: relative; z-index: 1;
+    }
+
+    .profile-row {
+      display: flex; align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap; gap: 16px; margin-bottom: 16px;
+    }
+
+    .profile-name {
+      font-size: 1.5rem; font-weight: 800;
+      color: #fff; letter-spacing: -0.5px; margin-bottom: 2px;
+    }
+
+    .profile-login {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px; color: var(--accent);
+    }
+
+    .gh-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 100px; padding: 8px 16px;
+      font-size: 13px; font-weight: 500; color: var(--text);
+      text-decoration: none; transition: border-color 0.2s, color 0.2s;
+    }
+    .gh-btn:hover { border-color: rgba(0,212,255,0.3); color: var(--accent); }
+
+    .profile-bio {
+      font-size: 14px; color: var(--muted);
+      line-height: 1.7; margin-bottom: 16px;
+    }
+
+    .profile-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 100px; padding: 5px 12px;
+      font-size: 12px; color: var(--muted);
+    }
+    .tag a { color: inherit; text-decoration: none; }
+    .tag a:hover { color: var(--accent); }
+
+    .stats-row {
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 12px; margin-bottom: 20px;
+    }
+
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px 16px;
+      text-align: center; transition: border-color 0.2s, transform 0.2s;
+    }
+    .stat-card:hover { border-color: rgba(0,212,255,0.2); transform: translateY(-2px); }
+    .stat-icon { font-size: 20px; margin-bottom: 8px; display: block; }
+    .stat-num {
+      font-size: 1.6rem; font-weight: 800;
+      background: linear-gradient(135deg, #fff, var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; letter-spacing: -1px; line-height: 1; margin-bottom: 6px;
+    }
+    .stat-label {
+      font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 1.5px; font-weight: 500;
+    }
+
+    .section-label {
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 2px;
+      margin-bottom: 12px; padding-left: 4px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    .repos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+
+    .repo-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 20px;
+      text-decoration: none; display: flex;
+      flex-direction: column; gap: 10px;
+      transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+    }
+    .repo-card:hover {
+      border-color: rgba(0,212,255,0.25);
+      transform: translateY(-3px);
+      box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+    }
+
+    .repo-header { display: flex; align-items: center; gap: 8px; }
+    .repo-icon { color: var(--muted); flex-shrink: 0; }
+    .repo-name {
+      font-size: 14px; font-weight: 600; color: var(--accent);
+      flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .repo-desc {
+      font-size: 12px; color: var(--muted); line-height: 1.6;
+      display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .repo-footer {
+      display: flex; gap: 14px; font-size: 12px;
+      color: var(--muted); font-family: 'JetBrains Mono', monospace; flex-wrap: wrap;
+    }
+    .repo-footer span { display: flex; align-items: center; gap: 4px; }
+    .lang-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+    .info-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden; margin-bottom: 20px;
+    }
+    .info-row {
+      display: flex; align-items: center;
+      padding: 14px 20px; border-bottom: 1px solid var(--border);
+      gap: 12px; transition: background 0.15s;
+    }
+    .info-row:last-child { border-bottom: none; }
+    .info-row:hover { background: rgba(255,255,255,0.02); }
+    .info-row-icon { font-size: 16px; flex-shrink: 0; width: 24px; text-align: center; }
+    .info-row-label { font-size: 13px; color: var(--muted); width: 130px; flex-shrink: 0; }
+    .info-row-value {
+      font-size: 13px; color: var(--text);
+      font-family: 'JetBrains Mono', monospace; flex: 1;
+    }
+    .info-row-value a { color: var(--accent); text-decoration: none; }
+    .info-row-value a:hover { text-decoration: underline; }
+    .null-val { color: var(--muted); font-style: italic; }
+
+    @media (max-width: 600px) {
+      .stats-row { grid-template-columns: repeat(2, 1fr); }
+      .repos-grid { grid-template-columns: 1fr; }
+      .profile-row { flex-direction: column; }
+      .navbar { padding: 12px 16px; }
+      .main { padding: 24px 16px 60px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="bg-effects">
+    <div class="bg-grid"></div>
+    <div class="bg-orb bg-orb-1"></div>
+    <div class="bg-orb bg-orb-2"></div>
+  </div>
+
+  <nav class="navbar">
+    <a class="back-btn" href="{% url 'home' %}">
+      <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 12H5m7-7-7 7 7 7"/>
+      </svg>
+      Back
+    </a>
+    <div class="nav-title">github / <span>{{ username }}</span></div>
+    <div style="width: 60px;"></div>
+  </nav>
+
+  <div class="main">
+
+    {% if error %}
+    <div class="error-state">
+      <span class="error-icon">😕</span>
+      <div class="error-msg">{{ error }}</div>
+      <div class="error-sub">Check the username and try again.</div>
+      <a class="back-link" href="{% url 'home' %}">← Back to search</a>
+    </div>
+
+    {% elif github_user %}
+    <div class="result">
+
+      <div class="profile-banner">
+        <div class="banner-top"></div>
+        <div class="banner-body">
+
+          <div class="avatar-wrap">
+            <img class="avatar" src="{{ github_user.avatar_url }}" alt="{{ github_user.login }}" />
+          </div>
+
+          <div class="profile-row">
+            <div>
+              <div class="profile-name">{{ github_user.name|default:github_user.login }}</div>
+              <div class="profile-login">@{{ github_user.login }}</div>
+            </div>
+            <a class="gh-btn" href="{{ github_user.html_url }}" target="_blank" rel="noreferrer">
+              <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 0C5.374 0 0 5.373 0 12c0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23A11.509 11.509 0 0112 5.803c1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576C20.566 21.797 24 17.3 24 12c0-6.627-5.373-12-12-12z"/>
+              </svg>
+              View on GitHub
+            </a>
+          </div>
+
+          {% if github_user.bio %}
+          <div class="profile-bio">{{ github_user.bio }}</div>
+          {% endif %}
+
+          <div class="profile-tags">
+            {% if github_user.location %}
+            <span class="tag">📍 {{ github_user.location }}</span>
+            {% endif %}
+            {% if github_user.company %}
+            <span class="tag">🏢 {{ github_user.company }}</span>
+            {% endif %}
+            {% if github_user.blog %}
+            <span class="tag">🔗
+              <a href="{{ github_user.blog }}" target="_blank" rel="noreferrer">
+                {{ github_user.blog }}
+              </a>
+            </span>
+            {% endif %}
+            {% if github_user.twitter_username %}
+            <span class="tag">🐦 @{{ github_user.twitter_username }}</span>
+            {% endif %}
+            {% if github_user.email %}
+            <span class="tag">✉️ {{ github_user.email }}</span>
+            {% endif %}
+            {% if github_user.hireable %}
+            <span class="tag">✅ Open to hire</span>
+            {% endif %}
+          </div>
+
+        </div>
+      </div>
+
+      <!-- STATS -->
+      <div class="stats-row">
+        <div class="stat-card">
+          <span class="stat-icon">📦</span>
+          <div class="stat-num">{{ github_user.public_repos }}</div>
+          <div class="stat-label">Repos</div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon">👥</span>
+          <div class="stat-num">{{ github_user.followers }}</div>
+          <div class="stat-label">Followers</div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon">➕</span>
+          <div class="stat-num">{{ github_user.following }}</div>
+          <div class="stat-label">Following</div>
+        </div>
+        <div class="stat-card">
+          <span class="stat-icon">📝</span>
+          <div class="stat-num">{{ github_user.public_gists }}</div>
+          <div class="stat-label">Gists</div>
+        </div>
+      </div>
+
+      <!-- REPOS -->
+      {% if repos %}
+      <div class="section-label">Top Repositories</div>
+      <div class="repos-grid">
+        {% for repo in repos %}
+        <a class="repo-card" href="{{ repo.html_url }}" target="_blank" rel="noreferrer">
+          <div class="repo-header">
+            <svg class="repo-icon" width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/>
+            </svg>
+            <div class="repo-name">{{ repo.name }}</div>
+          </div>
+          <div class="repo-desc">
+            {{ repo.description|default:"No description provided." }}
+          </div>
+          <div class="repo-footer">
+            {% if repo.language %}
+            <span>
+              <span class="lang-dot" style="background:
+                {% if repo.language == 'JavaScript' %}#f1e05a
+                {% elif repo.language == 'TypeScript' %}#3178c6
+                {% elif repo.language == 'Python' %}#3572A5
+                {% elif repo.language == 'Java' %}#b07219
+                {% elif repo.language == 'CSS' %}#563d7c
+                {% elif repo.language == 'HTML' %}#e34c26
+                {% elif repo.language == 'Go' %}#00ADD8
+                {% elif repo.language == 'Rust' %}#dea584
+                {% elif repo.language == 'Ruby' %}#701516
+                {% elif repo.language == 'C' %}#555555
+                {% elif repo.language == 'PHP' %}#4F5D95
+                {% elif repo.language == 'Swift' %}#F05138
+                {% elif repo.language == 'Shell' %}#89e051
+                {% else %}#8b949e
+                {% endif %};
+              "></span>
+              {{ repo.language }}
+            </span>
+            {% endif %}
+            <span>⭐ {{ repo.stargazers_count }}</span>
+            <span>🍴 {{ repo.forks_count }}</span>
+            <span>👁 {{ repo.watchers_count }}</span>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- PROFILE DETAILS -->
+      <div class="section-label">Profile Details</div>
+      <div class="info-card">
+        <div class="info-row">
+          <span class="info-row-icon">👤</span>
+          <span class="info-row-label">Account Type</span>
+          <span class="info-row-value">{{ github_user.type|default:"—" }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">🆔</span>
+          <span class="info-row-label">User ID</span>
+          <span class="info-row-value">{{ github_user.id|default:"—" }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">📅</span>
+          <span class="info-row-label">Joined</span>
+          <span class="info-row-value">{{ github_user.created_at|default:"—" }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">🔄</span>
+          <span class="info-row-label">Last Updated</span>
+          <span class="info-row-value">{{ github_user.updated_at|default:"—" }}</span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">📍</span>
+          <span class="info-row-label">Location</span>
+          <span class="info-row-value {% if not github_user.location %}null-val{% endif %}">
+            {{ github_user.location|default:"—" }}
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">🏢</span>
+          <span class="info-row-label">Company</span>
+          <span class="info-row-value {% if not github_user.company %}null-val{% endif %}">
+            {{ github_user.company|default:"—" }}
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">✉️</span>
+          <span class="info-row-label">Email</span>
+          <span class="info-row-value {% if not github_user.email %}null-val{% endif %}">
+            {{ github_user.email|default:"—" }}
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">🔗</span>
+          <span class="info-row-label">Website</span>
+          <span class="info-row-value {% if not github_user.blog %}null-val{% endif %}">
+            {% if github_user.blog %}
+            <a href="{{ github_user.blog }}" target="_blank" rel="noreferrer">
+              {{ github_user.blog }}
+            </a>
+            {% else %}—{% endif %}
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">🐦</span>
+          <span class="info-row-label">Twitter</span>
+          <span class="info-row-value {% if not github_user.twitter_username %}null-val{% endif %}">
+            {{ github_user.twitter_username|default:"—" }}
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">✅</span>
+          <span class="info-row-label">Hireable</span>
+          <span class="info-row-value">
+            {% if github_user.hireable %}Yes{% else %}—{% endif %}
+          </span>
+        </div>
+        <div class="info-row">
+          <span class="info-row-icon">🔒</span>
+          <span class="info-row-label">Site Admin</span>
+          <span class="info-row-value">
+            {% if github_user.site_admin %}Yes{% else %}No{% endif %}
+          </span>
+        </div>
+      </div>
+
+    </div>
+    {% endif %}
+
+  </div>
+</body>
+</html>
