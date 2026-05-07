@@ -5,12 +5,14 @@ from django.shortcuts import render, redirect
 import certifi
 
 load_dotenv()
-TOKEN = os.getenv('TOKEN')
+
+GITHUB_TOKEN = os.getenv('GITHUB_TOKEN')
+
 def handler(username):
     if not os.getenv("TOKEN"):
         print("....... ERORRR TOKEN")
     headers = {
-        'Authorization': f'Bearer {TOKEN}',
+        'Authorization': f'Bearer {GITHUB_TOKEN}',
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
     }
